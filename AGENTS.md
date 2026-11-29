@@ -36,6 +36,32 @@
   - 现成工具：`python -I -X utf8 tools/close_dialogs.py`（只列）/ `--close`（关已知弹窗）/ `--close --all`（关所有非主窗口）。
     已实测：`create_custom_object` 弹框时 MCP 调用被卡死，脚本关闭后调用立即恢复。
 
+## 🔴 脚本直改 vs 编辑器保存（2026-11-29 事故，必看）
+
+**事故经过**：属性系统 + 批量刷怪是直接写进 `war3map.j` 的（MCP 写触发器通道当时崩了）。
+在 KKWE 里按了一次 Ctrl+S，编辑器**用触发器树 `.wtg` 重新生成 `war3map.j`** →
+`StatRefresh`/`SetPlayerHandicap`/`BaseHP`/`AttrHP` 全没了，刷怪回退成旧逻辑。
+文件从 24,517 B 变成 29,186 B。
+
+**规则**：
+
+1. **`war3map.j` 不是源码**，是编译产物。任何要长期保留的逻辑，必须存在于
+   **触发器树（.wtg）** 或 **地图自定义代码（header）** 里；只改 `.j` 的代码，
+   编辑器一保存就丢。
+2. **直接改脚本期间，编辑器只许"看/试玩"，禁止 Ctrl+S。** 需要保存时先确认
+   这些逻辑已经同步进触发器树/地图头。
+3. 改完 `.j` 后**立刻 git commit**；万一被编辑器覆盖，用
+   `git show <commit>:无尽刷怪.w3x > 恢复.w3x` 找回（本次就是这么恢复的）。
+4. **每次在编辑器里保存后必须回读校验**（解包后 grep）：
+   ```bash
+   grep -c "StatRefresh"        map/war3map.j   # >0
+   grep -c "udg_CreepMax"       map/war3map.j   # >0
+   grep -c "#include"           map/war3map.j   # =0
+   ```
+   尺寸突变（24k → 29k）先怀疑被编辑器覆盖，不要继续改。
+5. 想"保存后还能用"，正确做法是把自定义 JASS 放进**地图自定义代码（header）**，
+   触发器里只用短的 `CustomScriptCode` 调函数；变量用编辑器的变量管理器建。
+
 ## 文件组织规则
 
 - **地图文件只保留一个**：`无尽刷怪.w3x`（工作文件 = 发布包，同一份）。
