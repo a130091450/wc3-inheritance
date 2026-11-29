@@ -26,3 +26,8 @@ q1/
 *-v*.w3x
 *.w3x.bak
 testmap.w3x
+
+# 临时解包/打包产物
+.q*/
+.newmap.w3x
+.restore.w3x
