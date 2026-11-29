@@ -279,6 +279,23 @@ DzFrameSetScriptMultiple(GetLocalPlayer(), FrameEvent_..._Pressed, 按钮帧)
     - "怪要会打我" → 先确认它的攻击力/攻击距离/目标允许/AI 身份都成立，而不是只改一个数
     ⇒ 判断标准：**改完能不能达到用户描述的那个"画面"**，而不是"我有没有照他说的填数字"。
     用户也会说错、也会用错术语；照抄参数 = 交付一个"参数对、效果错"的成品。
+29. 🔴 **属性提示文案（`war3mapSkin.txt` 的 `[FrameDef]`）三个坑，本轮全踩过**：
+    - **编码**：本机 `Warcraft3-11hf`（1.27.0.52240 改版客户端）按 **UTF-8（无 BOM）** 读这个文件。
+      写 GBK 时整行中文被**静默吞成空白**（游戏里表现为默认文案/空白），ASCII 却正常 ——
+      用 `UPKEEP_NONE=TESTUP` / `测试中文` 两组探针一次就能判定是编码问题。
+      ⚠️ 用编辑器保存地图后要**回读 MPQ 里的字节**，编辑器可能按 GBK 重写。
+    - **Key 不是按字面直觉映射**（本客户端实测）：
+      | 提示区 | 实际生效的 key |
+      |---|---|
+      | 力量 | `BONUS_HITPOINTS`、`BONUS_HPREGEN` |
+      | 敏捷 | **`BONUS_DEFENSE_FIXED`**（护甲行）、`BONUS_ATTACK_SPEED`（攻速行）|
+      | 智力 | `BONUS_MANA`、`BONUS_MANAREGEN` |
+      | 主属性攻击 | `BONUS_DAMAGE` |
+      `BONUS_DEFENSE` 在这个提示里**不出现**（别把敏捷文案写给它，会毫无效果）。
+      定位方法：把候选 key 设成 `-XXXTEST`，起图悬停王冠图标看哪一行变。
+    - **空值 ≠ 隐藏**：`KEY=` 空值会**回退默认文案**；想隐藏一行只能填一个空格（会留一个空行）。
+      `|n` 换行**有效**（可在一行 key 里塞两条文案）；`|c00` 透明色**无效**（alpha 被忽略，会显示红字）。
+    - 验证姿势：起图 → 鼠标真实移动到英雄面板中央**王冠图标** → 等 1~2 秒 → 截窗口 → 放大读字。
 
 ## 12. 真机验收流程（可直接照抄，实测有效）
 
@@ -302,6 +319,25 @@ DzFrameSetScriptMultiple(GetLocalPlayer(), FrameEvent_..._Pressed, 按钮帧)
 - 每次截图后重新定位，窗口位置会变（我因此误判过两轮"点击无效"）。
 - 游戏必须先 `SetForegroundWindow`（脚本里已做），否则单机 WC3 暂停、定时器不走。
 - 判断功能是否生效，看**人口/金币/单位数/屏幕提示**这些客观量，不要只看"对话框消失了"（WC3 点完自动隐藏）。
+
+### 12.1 悬停 / 截图读 tooltip（2026-11 实测，别再用全屏截图）
+
+现成脚本：`tools/game_mouse.py`（ZCode 工作区）
+```
+python -I -X utf8 tools/game_mouse.py hover 700 640      # 坐标 = 相对窗口左上角的截图像素
+python -I -X utf8 tools/game_mouse.py click 772 462
+python -I -X utf8 tools/game_mouse.py shot screenshots/x.png
+```
+规律（都是踩出来的）：
+- **只 `SetCursorPos` 不会触发悬停**：游戏要收到真实的鼠标移动增量。必须
+  `SetCursorPos` 后再 `mouse_event(MOUSEEVENTF_MOVE, ±1, 0)` 抖两下。
+- **截图前不要重新置前窗口**：`ShowWindow/SetForegroundWindow/SetWindowPos` 会让 tooltip 消失，
+  截出来就是"没有提示"。先置前 → 移动 → 等待 1.5~2s → 直接 `ImageGrab.grab(窗口rect)`。
+- 窗口 rect 每次启动都变，脚本里每轮重新 `GetWindowRect`；坐标一律用**窗口内相对坐标**。
+- 游戏内部按 1024x768 渲染后拉伸到窗口（如 1344x701），小字会糊：
+  读数字/小字用 `Image.NEAREST` 放大 6~12 倍，不要用 LANCZOS（更糊）。
+- 键盘用 `keybd_event(VK, scan, ...)`/`SendInput` 可以；`PostMessage(WM_KEYDOWN)` 对 1.27 无效。
+- 游戏被最小化时窗口 rect 变成 `-32000,-32000`：先 `ShowWindow(SW_RESTORE)` 再继续。
 
 ## 13. 参考文件与脚本
 
